@@ -1,22 +1,72 @@
-# Use the fixed service names: api, mock_ocr, mock_onboarding, nginx
-# (+ mongo if you chose MongoDB). Conditions: README.md Q3.
 services:
+  mongo:
+    image: mongo:8
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: [ "CMD", "mongosh", "--quiet", "--eval", "try { rs.status(); } catch (error) { if (error.code !== 94) throw error; rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }); } quit(db.hello().isWritablePrimary ? 0 : 1);" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
   api:
     build:
       context: ..
       dockerfile: q3_deploy/Dockerfile
-    env_file: .env            # create .env from .env.example — never commit it
-    # TODO: database data volume, depends_on, healthcheck (Q3.2)
+    env_file: .env
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mock_ocr:
+        condition: service_healthy
+      mock_onboarding:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/ready', timeout=4).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
 
   mock_ocr:
     build: ../mock_ocr
+    environment:
+      OCR_FAIL_RATE: "${OCR_FAIL_RATE:-0.20}"
+      OCR_HANG_RATE: "${OCR_HANG_RATE:-0.10}"
+      OCR_HANG_SECONDS: "${OCR_HANG_SECONDS:-600}"
+      OCR_SEED: "${OCR_SEED:-42}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9100/online', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   mock_onboarding:
     build: ../mock_onboarding
+    environment:
+      ONBOARDING_FAIL_RATE: "${ONBOARDING_FAIL_RATE:-0.20}"
+      ONBOARDING_LOST_RATE: "${ONBOARDING_LOST_RATE:-0.15}"
+      ONBOARDING_LOST_SECONDS: "${ONBOARDING_LOST_SECONDS:-120}"
+      ONBOARDING_SEED: "${ONBOARDING_SEED:-7}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9200/online', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   nginx:
     image: nginx:1.27-alpine
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-    # TODO: depends_on — nginx should only start once api is READY (Q3.2)
+    depends_on:
+      api:
+        condition: service_healthy
+      mock_ocr:
+        condition: service_healthy
+
+volumes:
+  mongo_data:
