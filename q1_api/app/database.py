@@ -14,3 +14,4 @@ database = mongo_client[
 ]
 batches_collection = database["batches"]
 cases_collection = database["cases"]
+exports_collection = database["exports"]

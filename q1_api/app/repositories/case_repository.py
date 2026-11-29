@@ -70,3 +70,41 @@ def update_review_status(
     )
 
     return result.modified_count == 1
+
+def find_pending_cases(batch_id: str) -> list[dict]:
+    return list(
+        cases_collection.find(
+            {
+                "batch_id": batch_id,
+                "status": "pending",
+            }
+        ).sort("_id", 1)
+    )
+
+
+def save_ocr_result(
+    case_id: str,
+    status: str,
+    fields: dict | None,
+    error: str | None,
+    attempts: int,
+    completed_at: datetime,
+) -> bool:
+    result = cases_collection.update_one(
+        {
+            "_id": case_id,
+            "status": "pending",
+        },
+        {
+            "$set": {
+                "status": status,
+                "ocr_fields": fields,
+                "ocr_error": error,
+                "ocr_attempts": attempts,
+                "ocr_completed_at": completed_at,
+                "updated_at": completed_at,
+            }
+        },
+    )
+
+    return result.modified_count == 1

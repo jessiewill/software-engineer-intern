@@ -1,8 +1,10 @@
 """HTTP endpoints for batch uploads."""
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile, BackgroundTasks
 from starlette.concurrency import run_in_threadpool
-
-from app.services import batches_service
+from app.services import batches_service, ocr_service
+from fastapi.responses import Response
+from app.services import export_service
+from app.services import delivery_service
 
 router = APIRouter(prefix="/api/batches", tags=["batches"])
 
@@ -61,3 +63,97 @@ def get_batch_cases(
         )
 
     return result
+
+@router.post("/{batch_id}/process", status_code=202)
+def process_batch(
+    batch_id: str,
+    background_tasks: BackgroundTasks,
+):
+    batch = batches_service.get_batch(batch_id)
+
+    if batch is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Batch not found",
+        )
+
+    background_tasks.add_task(
+        ocr_service.process_batch,
+        batch_id,
+    )
+
+    return {
+        "batch_id": batch_id,
+        "message": "OCR processing scheduled",
+        "status_counts": batch["status_counts"],
+    }
+
+@router.post("/{batch_id}/export", status_code=201)
+def create_export(batch_id: str):
+    try:
+        result = export_service.create_export(batch_id)
+    except export_service.NoApprovedCasesError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Batch not found",
+        )
+
+    return delivery_service.deliver(
+        batch_id,
+        result["export_id"],
+    )
+
+
+@router.get("/{batch_id}/exports/{export_id}/download")
+def download_export(batch_id: str, export_id: str):
+    document = export_service.get_export(
+        batch_id,
+        export_id,
+    )
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Export not found",
+        )
+
+    return Response(
+        content=document["content"].encode("utf-8"),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{document["filename"]}"'
+            )
+        },
+    )
+
+@router.post("/{batch_id}/exports/{export_id}/deliver")
+def deliver_export(batch_id: str, export_id: str):
+    result = delivery_service.deliver(batch_id, export_id)
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Export not found",
+        )
+
+    return result
+
+
+@router.get("/{batch_id}/exports/{export_id}")
+def get_export_status(batch_id: str, export_id: str):
+    document = export_service.get_export(batch_id, export_id)
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Export not found",
+        )
+
+    return delivery_service.export_status(document)
