@@ -1,21 +1,50 @@
 # AI interaction record
 
-Record interactions that influenced architecture, implementation decisions, or generated code. Include prompt excerpts, conversation links, or exported records. Routine lookups do not require entries.
 
-Complete one entry per relevant interaction using the template below. Replace bracketed prompts and add entries as needed. If AI did not materially influence the code, state that and remove the blank entry.
-
-## Interaction 1: [Topic]
+## Interaction 1: API tests
 
 | Field | Description |
 |---|---|
-| Tool or model | [Name of the AI tool or model used] |
-| Prompt or record | [Prompt summary, excerpt, conversation link, or export path] |
-| Affected files | [Files or modules influenced by the interaction] |
+| Tool or model | OpenAI Codex |
+| Prompt or record | Help write pytest cases for the core API, OCR, and export delivery. |
+| Affected files | `q1_api/tests/` |
 
 ### Adopted output
 
-[Describe the suggestion or generated code included in the implementation.]
+Used test examples for CSV validation, review transitions, OCR retries, and delivery receipt checks.
 
 ### Changes and rejected output
 
-[Describe what you changed or rejected and explain why. Enter `None` if applicable.]
+I ran the tests. Tests that mock MongoDB do not verify real transaction rollback or concurrent writes.
+
+## Interaction 2: Deployment verification
+
+| Field | Description |
+|---|---|
+| Tool or model | OpenAI Codex |
+| Prompt or record | Help write a smoke test and verify deployment, backup retention, and restore. |
+| Affected files | `q3_deploy/scripts/smoke_test.sh`, `q3_deploy/RUNBOOK.md` |
+
+### Adopted output
+
+Used checks for readiness, upload, OCR, both review stages, export, and receipt persistence. Used command examples to verify retention of seven backups and restore an archive into a separate database.
+
+### Changes and rejected output
+
+I ran the smoke test from a clean checkout and performed the isolated restore drill.
+
+## Interaction 3: CI verification
+
+| Field | Description |
+|---|---|
+| Tool or model | OpenAI Codex |
+| Prompt or record | Help run pytest and the Compose image build on each push. |
+| Affected files | `.github/workflows/ci.yml` |
+
+### Adopted output
+
+Used a push-triggered GitHub Actions workflow for pytest and `docker compose build`.
+
+### Changes and rejected output
+
+I corrected the workflow directory and verified the GitHub Actions run.
